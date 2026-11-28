@@ -42,6 +42,7 @@ ls $P/releases | grep -q -- '-initial$' && ok "adopted code kept as initial rele
 runuser -u postgres -- psql -d "$DB_NAME" -Atc "select to_regclass('public.widgets')" | grep -q widgets && ok "new migration ran" || bad "migration"
 grep -q "WorkingDirectory=$P/current" /etc/systemd/system/laravel-queue-app-test.service && ok "worker runs from current" || bad "worker dir"
 grep -q "cd $P/current &&" /etc/cron.d/app-test && ok "scheduler runs from current" || bad "cron dir"
+cli cron add --domain $D --confirm yes >/tmp/sp 2>&1; grep -q "cd $P/current &&" /etc/cron.d/app-test && ok "scheduler stays on current after cron add" || { bad "cron dir after cron add"; cat /etc/cron.d/app-test; tail -5 /tmp/sp; }
 sleep 7; systemctl is-active --quiet laravel-queue-app-test.service && ok "worker active after deploy (restarted gracefully)" || bad "worker"
 grep -q "root $P/current/public;" /etc/nginx/sites-available/$D.conf && ok "nginx serves current/public" || bad "nginx root"
 

@@ -502,6 +502,11 @@ cron_site_write() {
   if ! validate_project_slug "$slug"; then
     slug="$(project_slug_from_domain "$domain")"
   fi
+  # A site with releases runs from current/; callers that pass the site
+  # root (PHP switch, drift repair, site add) must not point cron at it.
+  if [[ "$project_path" != */current && -L "${project_path}/current" && -d "${project_path}/releases" ]]; then
+    project_path="${project_path}/current"
+  fi
   local file
   file=$(cron_site_file_path "$slug")
   local content

@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.1 - 2026-11-28
+
+- Fixed: the scheduler of a site with releases stays on `current/`.
+  `cron add`, `site set-php`, drift repair and other callers passed the site
+  root, so `/etc/cron.d/<project>` ran `artisan schedule:run` in a directory
+  without `artisan` and scheduled tasks silently stopped. The cron writer now
+  picks `current/` itself when the site has `releases/` and a `current` link.
+
 ## 1.70.0 - 2026-11-26
 
 - Extra databases of a site: `site db-extra-add --domain D --name N`,
