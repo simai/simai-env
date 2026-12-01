@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.70.2 - 2026-12-01
+
+- Fixed: the first deploy of a site created empty (`site add`, then
+  `site deploy` or `deploy-artifact`) completes the shared `.env` from
+  `.env.example` and generates `APP_KEY`; before, the site answered 500
+  ("No application encryption key") until someone ran `key:generate`.
+- Fixed: files a release ships in `storage/` (for example
+  `storage/app/<vendor>/...` written by an installer) seed the shared storage
+  instead of being dropped; files already there are kept, copied as the site
+  user.
+- Deploy keys: new gate command `logs [N]` (1-500 lines, default 100) shows
+  the newest `storage/logs/*.log` (read as the site user), the site's nginx
+  error log and its PHP-FPM pool log, so CI can see why a release fails.
+
 ## 1.70.1 - 2026-11-28
 
 - Fixed: the scheduler of a site with releases stays on `current/`.

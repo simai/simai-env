@@ -125,6 +125,12 @@ rc=0; printf 'x\n' | ci "env-set APP_KEY" >/dev/null 2>&1 || rc=$?; [[ $rc -eq 1
 rc=0; printf 'a\nb\n' | ci "env-set LARENA_SERVER_X" >/dev/null 2>&1 || rc=$?; [[ $rc -ne 0 ]] && ok "multi-line value refused" || bad "multi-line accepted"
 grep -q 'SECRET' /var/log/simai-deploy-gate.log && bad "value leaked into the gate log" || ok "value not in the gate log"
 grep -q 'env-set app.test LARENA_SERVER_TOKEN' /var/log/simai-deploy-gate.log && ok "env-set logged by name" || bad "env-set not logged"
+echo "gate-log-marker-$$" | sudo -u "$(stat -c %U $P/.env)" tee -a $P/storage/logs/laravel.log >/dev/null
+ln -sfn /etc/shadow $P/storage/logs/zz-link.log 2>/dev/null; touch -h $P/storage/logs/zz-link.log
+out=$(ci "logs 5" </dev/null 2>&1); ln -sfn /dev/null $P/storage/logs/zz-link.log; rm -f $P/storage/logs/zz-link.log
+[[ "$out" == *"== nginx error =="* && "$out" != *"root:"* ]] && ok "logs shows the site logs, a link to /etc/shadow is not read" || bad "logs: ${out:0:300}"
+out=$(ci "logs 5" </dev/null 2>&1); [[ "$out" == *"gate-log-marker-$$"* ]] && ok "logs shows the newest application log" || bad "logs app: ${out:0:300}"
+rc=0; ci "logs 9999" </dev/null >/dev/null 2>&1 || rc=$?; [[ $rc -eq 126 ]] && ok "logs refuses more than 500 lines" || bad "logs 9999 rc=$rc"
 cli site deploy-key-allow --key-id "$kid" --artisan "" >/dev/null 2>&1
 rc=0; ci "artisan gate:echo" </dev/null >/dev/null 2>&1 || rc=$?; [[ $rc -eq 126 ]] && grep -q '^ENV_PREFIX=LARENA_SERVER_' /etc/simai-env/deploy-keys/$kid && ok "empty --artisan clears, prefix kept" || bad "clear rc=$rc"
 cli site deploy-key-remove --key-id "$kid" --confirm yes >/dev/null 2>&1
@@ -136,7 +142,11 @@ cli site add --domain $F --profile laravel --php "$fphp" --create-db yes --db-en
 mk_src v9; rm -rf /root/src-v9/.simai; cp -a /root/laravel-src/vendor /root/src-v9/  # ships vendor/, like Larena
 [[ -f /root/src-v9/.env.example ]] || printf 'APP_NAME=Laravel\nAPP_KEY=\nLOG_CHANNEL=stack\n' >/root/src-v9/.env.example
 echo 'FIN_MARK=from-example' >>/root/src-v9/.env.example
-cli site deploy --domain $F --from /root/src-v9 --confirm yes >/tmp/fd 2>&1 && ok "first deploy of $F" || { bad "first deploy $F"; tail /tmp/fd; grep -v "^\s*$" /var/log/simai-admin.log | tail -25 | cut -c1-300; }
+mkdir -p /root/src-v9/storage/app/seed && echo '{"seed":1}' >/root/src-v9/storage/app/seed/a.json
+tar -C /root/src-v9 -czf /root/v9.tgz . && v9sha=$(sha256sum /root/v9.tgz | cut -d' ' -f1)
+cli site deploy --domain $F --archive /root/v9.tgz --sha256 $v9sha --confirm yes >/tmp/fd 2>&1 && ok "first deploy of $F (archive)" || { bad "first deploy $F"; tail /tmp/fd; grep -v "^\s*$" /var/log/simai-admin.log | tail -25 | cut -c1-300; }
+grep -q '^APP_KEY=base64:' $FP/.env && ok "deploy itself generated APP_KEY for an empty site" || bad "deploy left APP_KEY empty"
+[[ "$(cat $FP/storage/app/seed/a.json 2>/dev/null)" == '{"seed":1}' && "$(stat -c %U $FP/storage/app/seed/a.json)" != root ]] && ok "release storage/ files seed the shared storage" || bad "storage seed: $(ls -la $FP/storage/app/seed 2>&1 | tail -2)"
 fmode=$(stat -c '%a %U:%G' $FP/.env)
 cli laravel finalize --domain $F --migrate yes --confirm yes >/tmp/ff 2>&1 && ok "laravel finalize on a release layout" || { bad "finalize"; grep -v '^\s*$' /tmp/ff | tail -12; }
 grep -q '^APP_KEY=base64:' $FP/.env && ok "APP_KEY generated in the shared .env" || bad "no APP_KEY"

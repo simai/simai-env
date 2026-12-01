@@ -5,6 +5,9 @@
 #   deploy-artifact <sha256>   tar.gz of the site on stdin
 #   deploy-git <commit>        node/git sites, repository fixed on the server
 #   status | rollback
+#   logs [N]                   last N (1-500, default 100) lines of the site's
+#                              newest storage/logs/*.log (read as the site user),
+#                              its nginx error log and its PHP-FPM pool log
 #   artisan <name> [args]      only names the key allows (site deploy-key-allow),
 #                              as the site user; stdin reaches the command
 #   artisan-args <name> <b64>  the same, the arguments a base64url JSON list of
@@ -116,6 +119,27 @@ case "$verb" in
   status)
     [[ -z "$arg" ]] || deny "status takes no argument"
     SIMAI_ADMIN_MENU=0 admin site deploy-status --domain "$domain" </dev/null
+    ;;
+  logs)
+    n="${arg:-100}"
+    [[ "$n" =~ ^[0-9]{1,3}$ ]] && (( n >= 1 && n <= 500 )) || deny "logs takes a line count 1-500"
+    read -r user php root <<<"$(site_facts)"
+    [[ -n "$user" ]] || deny "the site has no description"
+    log "logs ${domain} ${n}"
+    # Paths come from site describe; the application's own log directory is
+    # read as the site user (it may hold links), the root-owned logs by root.
+    mapfile -t paths < <(SIMAI_ADMIN_MENU=0 admin site describe --domain "$domain" --output json </dev/null 2>/dev/null | python3 -I -c '
+import json, re, sys
+d = json.load(sys.stdin); d = d.get("data", d); l = d.get("logs") or {}
+for k in ("nginx_error", "php_fpm"):
+    v = str(l.get(k) or "")
+    print(v if re.fullmatch(r"/var/log/[A-Za-z0-9._/-]+\.log", v) and ".." not in v else "")')
+    echo "== application (storage/logs) =="
+    sudo -u "$user" -H bash -c 'f=$(ls -t -- "$1"/storage/logs/*.log 2>/dev/null | head -n1); [[ -n "$f" ]] && { echo "# ${f#"$1"/}"; tail -n "$2" -- "$f"; } || echo "(no log)"' _ "$root" "$n" </dev/null || true
+    echo "== nginx error =="
+    [[ -n "${paths[0]:-}" && -f "${paths[0]}" ]] && tail -n "$n" -- "${paths[0]}" || echo "(no log)"
+    echo "== php-fpm =="
+    [[ -n "${paths[1]:-}" && -f "${paths[1]}" ]] && tail -n "$n" -- "${paths[1]}" || echo "(no log)"
     ;;
   rollback)
     [[ -z "$arg" ]] || deny "rollback takes no argument"

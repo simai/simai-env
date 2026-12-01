@@ -145,6 +145,12 @@ deploy_link_shared() {
       install -d -m 0775 -o "$user" -g "$group" "${root}/${d}"
     fi
   done
+  # Files the release ships in storage/ seed the shared storage; what is
+  # already there stays (no overwrite), as the site user.
+  if [[ -d "${release}/storage" && ! -L "${release}/storage" ]]; then
+    deploy_run_as "$user" "$release" cp -an --no-preserve=ownership storage/. "${root}/storage/" >>"$LOG_FILE" 2>&1 \
+      || warn "Some files from the release storage/ were not copied to the shared storage"
+  fi
   rm -rf --one-file-system -- "${release}/storage"
   ln -sfn ../../storage "${release}/storage"
   [[ -e "${root}/.env" ]] && { rm -f -- "${release}/.env"; ln -sfn ../../.env "${release}/.env"; }
@@ -524,6 +530,14 @@ site_deploy_handler() {
     if [[ -z "$failed" && -f "${release}/artisan" ]]; then
       deploy_run_as "$user" "$release" "$php_bin" artisan package:discover >>"$LOG_FILE" 2>&1 || failed="package:discover"
     fi
+  fi
+  # A site created empty (site add) gets its first code here: the shared
+  # .env is completed from .env.example and gets an APP_KEY once.
+  if [[ -z "$failed" && -n "$php_bin" && -f "${release}/artisan" && -f "${root}/.env" && ! -L "${root}/.env" ]] \
+    && [[ -z "$(laravel_env_get "${root}/.env" APP_KEY 2>/dev/null || true)" ]]; then
+    info "Generating APP_KEY (the shared .env has none)"
+    laravel_prepare_env_file "$domain" "$root" "$release" >>"$LOG_FILE" 2>&1 || failed="shared .env"
+    [[ -n "$failed" ]] || deploy_run_as "$user" "$release" "$php_bin" artisan key:generate --force >>"$LOG_FILE" 2>&1 || failed="APP_KEY"
   fi
   [[ -n "$migrate" ]] || migrate="${APP_MIGRATE:-no}"
   if [[ -z "$failed" && -n "$php_bin" && "$migrate" == yes && -f "${release}/artisan" ]]; then
