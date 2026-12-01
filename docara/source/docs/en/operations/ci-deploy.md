@@ -40,6 +40,7 @@ the deploy gate, which accepts exactly:
 | `deploy-git <40-hex commit>` | keys added with `--git`: deploy that commit of the fixed repository |
 | `status` | `site deploy-status` |
 | `rollback` | `site deploy-rollback` |
+| `logs [N]` | last N lines (1-500, default 100) of the site's newest `storage/logs/*.log` (read as the site user), its nginx error log and its PHP-FPM pool log (1.70.2) |
 | `artisan <name> [args]` | Laravel sites: only the names the key was given (below); runs as the site user from `current`, stdin reaches the command |
 | `artisan-args <name> <list>` | the same, with arguments that have spaces or other languages: a base64url JSON list (1.68.0) |
 | `env-set <NAME>` | value on stdin into the site's shared `.env`; only names starting with the key's prefix |
