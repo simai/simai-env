@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.3 - 2026-12-03
+
+- Fixed: a site closed with basic auth through `site nginx-custom`
+  (`auth_basic` at server level) still lets Let's Encrypt reach
+  `/.well-known/acme-challenge/`, so `ssl letsencrypt` and renewals work;
+  before, the challenge got 401 and the certificate was not issued.
+  New and re-rendered sites get `auth_basic off` in that location.
+
 ## 1.70.2 - 2026-12-01
 
 - Fixed: the first deploy of a site created empty (`site add`, then

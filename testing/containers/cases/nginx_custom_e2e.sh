@@ -56,6 +56,20 @@ cli site nginx-custom --domain custom.test --content-file /tmp/empty --confirm y
   && ok "empty directives remove the file" || bad "empty"
 cli change confirm --id "$(show '["pending_change"]["change_id"]')" --confirm yes >/dev/null 2>&1
 
+# Basic auth for the whole site still lets Let's Encrypt reach its challenge.
+printf 'user:$apr1$x$y\n' >/etc/nginx/custom-test.htpasswd
+printf 'auth_basic "closed";\nauth_basic_user_file /etc/nginx/custom-test.htpasswd;\n' >/tmp/auth
+acme=$(sed -n 's#^[[:space:]]*alias \(.*\)/\.well-known/acme-challenge/;#\1#p' "$conf" | head -1)
+mkdir -p "${acme}/.well-known/acme-challenge" && printf 'token-ok' >"${acme}/.well-known/acme-challenge/t"
+cli site nginx-custom --domain custom.test --content-file /tmp/auth --confirm yes >/tmp/o 2>&1
+code=$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: custom.test' http://127.0.0.1/)
+[[ "$code" == 401 && "$(body /.well-known/acme-challenge/t)" == token-ok ]] \
+  && ok "basic auth closes the site but not the certificate challenge" || { bad "acme under basic auth: $code"; tail -3 /tmp/o; }
+cli change confirm --id "$(show '["pending_change"]["change_id"]')" --confirm yes >/dev/null 2>&1
+cli site nginx-custom --domain custom.test --content-file /tmp/empty --confirm yes >/dev/null 2>&1
+cli change confirm --id "$(show '["pending_change"]["change_id"]')" --confirm yes >/dev/null 2>&1
+rm -f "${acme}/.well-known/acme-challenge/t" /etc/nginx/custom-test.htpasswd
+
 # Through the panel gateway: administrator only.
 cli panel gate-enable --confirm yes >/dev/null 2>&1
 ssh-keygen -q -t ed25519 -N '' -f /root/own <<<y >/dev/null 2>&1
