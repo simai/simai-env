@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.4 - 2026-12-04
+
+- Fixed: `backup data-restore` of a Laravel site runs `schedule:clear-cache`
+  as the site user after the database is restored. A dump brings back the
+  scheduler locks held when it was taken (a database cache store keeps them
+  in `cache_locks`), and the scheduler skipped those commands, such as a
+  queue worker started by `schedule:run`, until the locks expired hours later.
+
 ## 1.70.3 - 2026-12-03
 
 - Fixed: a site closed with basic auth through `site nginx-custom`

@@ -665,6 +665,29 @@ backup_data_restore_extras() {
   return 0
 }
 
+# A Laravel site keeps its scheduler locks (withoutOverlapping) in its cache,
+# often in the database: a restored dump brings back the locks held when it was
+# taken, and the scheduler skips those commands until they expire (hours).
+# Clear them as the site user; a failure only warns.
+backup_data_restore_schedule_unlock() {
+  local domain="$1" root project user php artisan
+  [[ "${SITE_META[profile]:-}" == laravel ]] || return 0
+  root="${SITE_META[root]:-}"
+  artisan="${root}/current/artisan"
+  [[ -f "$artisan" ]] || artisan="${root}/artisan"
+  [[ -f "$artisan" ]] || return 0
+  project="${SITE_META[project]:-$(project_slug_from_domain "$domain")}"
+  user=$(site_effective_user "$project")
+  php="php${SITE_META[php]:-}"
+  command -v "$php" >/dev/null 2>&1 || php=php
+  # shellcheck disable=SC2024 # root writes the log; artisan runs as the site user
+  if (cd "$(dirname "$artisan")" && sudo -u "$user" -H "$php" artisan schedule:clear-cache </dev/null >>"$LOG_FILE" 2>&1); then
+    echo "Scheduler locks of the restored database cleared"
+  else
+    warn "Could not clear the scheduler locks; if scheduled commands do not run, run artisan schedule:clear-cache as ${user}"
+  fi
+}
+
 backup_data_restore_handler() {
   parse_kv_args "$@"
   local live="${PARSED_ARGS[files-live]:-no}"
@@ -737,6 +760,7 @@ backup_data_restore_handler() {
     fi
     echo "Database ${db_name} restored from $(basename "$dir")"
     backup_data_restore_extras "$domain" "$dir" "$db_name" "$engine" || return 1
+    backup_data_restore_schedule_unlock "$domain"
   fi
   if [[ "$do_files" == yes && "${live,,}" == yes ]]; then
     local root="${SITE_META[root]}" user project f

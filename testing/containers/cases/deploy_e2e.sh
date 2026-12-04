@@ -158,4 +158,10 @@ grep -qx 'FIN_MARK=from-example' $FP/.env && ok ".env.example names added" || ba
 mv $FP/current/resources/views /root/fin-views
 cli laravel finalize --domain $F --confirm yes >/tmp/ff2 2>&1 && ok "finalize without resources/views (API-only)" || { bad "finalize API-only"; grep -i error /tmp/ff2 | tail -3; }
 mv /root/fin-views $FP/current/resources/views
+# Restoring a Laravel database clears the scheduler locks the dump brought back.
+cli backup data --domain $F --confirm yes >/tmp/fb 2>&1 || { bad "backup $F"; tail -5 /tmp/fb; }
+fb=$(ls -d /var/backups/simai/$F/*/ | tail -1)
+cli backup data-restore --domain $F --path "$fb" --files no --confirm yes >/tmp/fr 2>&1 \
+  && grep -q 'Scheduler locks of the restored database cleared' /tmp/fr && [[ "$(curl -s -H "Host: $F" http://127.0.0.1/)" == release-v9 ]] \
+  && ok "data-restore of a Laravel site clears its scheduler locks" || { bad "restore unlock"; tail -6 /tmp/fr; }
 echo "failures=$fails"; exit $fails
