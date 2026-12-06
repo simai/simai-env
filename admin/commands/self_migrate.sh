@@ -340,6 +340,24 @@ self_migrate_preview_log() {
   return 0
 }
 
+self_migrate_mime_types() {
+  command -v nginx >/dev/null 2>&1 || return 0
+  [[ -d /etc/nginx/conf.d ]] || return 0
+  local conf=/etc/nginx/conf.d/simai-mime.conf had=0
+  grep -qs 'simai-mime-v1' "$conf" && had=1
+  ensure_nginx_mime_types
+  grep -qs 'simai-mime-v1' "$conf" || return 0
+  (( had )) && return 0
+  if nginx -t >>"$LOG_FILE" 2>&1; then
+    SELF_MIGRATE_RELOAD_NGINX=1
+    SELF_MIGRATE_CHANGES+=("nginx serves .mjs as JavaScript")
+  else
+    rm -f "$conf"
+    warn "nginx -t failed with the .mjs type; left as it was"
+  fi
+  return 0
+}
+
 self_migrate_handler() {
   parse_kv_args "$@"
   declare -ga SELF_MIGRATE_CHANGES=()
@@ -362,6 +380,7 @@ self_migrate_handler() {
   self_migrate_app_routes_charset
   self_migrate_bitrix_dot_default
   self_migrate_preview_log
+  self_migrate_mime_types
   if [[ "$SELF_MIGRATE_RELOAD_NGINX" == 1 ]]; then
     os_svc_reload nginx >/dev/null 2>&1 || warn "nginx reload failed after the static site migrations"
   fi

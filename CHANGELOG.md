@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.5 - 2026-12-06
+
+- Fixed: nginx serves ES modules (`.mjs`) as `text/javascript`. The stock
+  `mime.types` of nginx before 1.25 has no `mjs`, so these files went out as
+  `application/octet-stream` and browsers refused to run them as modules.
+  New sites add `/etc/nginx/conf.d/simai-mime.conf`; `self update` adds it on
+  existing hosts. Hosts whose `mime.types` already knows `mjs` get no file.
+
 ## 1.70.4 - 2026-12-04
 
 - Fixed: `backup data-restore` of a Laravel site runs `schedule:clear-cache`

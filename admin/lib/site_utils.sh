@@ -1590,6 +1590,7 @@ create_nginx_site() {
   fi
   ensure_nginx_catchall
   ensure_nginx_static_maps
+  ensure_nginx_mime_types
   if [[ "$web_backend" == apache ]]; then
     if ! apache_site_render "$domain" "$project" "$doc_root" "$php_version" "$php_socket_project" "$host_mode" "$wildcard_domain" || ! apache_reload; then
       restore_nginx_backup "$site_available" "$site_enabled" "$backup"
@@ -2005,6 +2006,26 @@ map "$simai_static_html:$uri" $simai_static_cache_control {
     "~^1:"                                   "no-cache";
     "~*^0:.*[.-][0-9a-f]{12,}\.[a-z0-9]+$"   "public, max-age=31536000, immutable";
     default                                  "public, max-age=600";
+}
+EOF
+  chmod 0644 "$conf"
+}
+
+# ES modules (.mjs) are JavaScript; browsers refuse to run a module served as
+# application/octet-stream, which is what the stock mime.types of older nginx
+# gives them. A second `types` block at http level adds to mime.types.
+ensure_nginx_mime_types() {
+  local conf=/etc/nginx/conf.d/simai-mime.conf
+  [[ -d /etc/nginx/conf.d ]] || return 0
+  if grep -Eqs '[[:space:]]mjs[[:space:];]' /etc/nginx/mime.types; then
+    rm -f "$conf"
+    return 0
+  fi
+  grep -qs 'simai-mime-v1' "$conf" && return 0
+  cat >"$conf" <<'EOF'
+# simai-mime-v1 (managed by simai-env)
+types {
+    text/javascript mjs;
 }
 EOF
   chmod 0644 "$conf"
@@ -2989,7 +3010,7 @@ laravel_web_state_probe() {
     echo "placeholder"
     return 0
   fi
-  if [[ "$code" == "500" ]] || printf '%s' "$body" | grep -Eqi 'Whoops|Server Error|ParseError|Fatal error|Illuminate\\'; then
+  if [[ "$code" == "500" ]] || grep -Eqi 'Whoops|Server Error|ParseError|Fatal error|Illuminate\\' <<<"$body"; then
     echo "error"
     return 0
   fi
@@ -3316,11 +3337,11 @@ wordpress_web_state_probe() {
     echo "placeholder"
     return 0
   fi
-  if printf '%s' "$login_body" | grep -Eq 'id="loginform"|name="log"|name="pwd"|wp-submit'; then
+  if grep -Eq 'id="loginform"|name="log"|name="pwd"|wp-submit' <<<"$login_body"; then
     echo "installed"
     return 0
   fi
-  if printf '%s' "$install_body" | grep -Eqi 'WordPress[^<]*Installation|Install WordPress|Welcome to WordPress|language-chooser'; then
+  if grep -Eqi 'WordPress[^<]*Installation|Install WordPress|Welcome to WordPress|language-chooser' <<<"$install_body"; then
     echo "installer"
     return 0
   fi
@@ -3509,11 +3530,11 @@ bitrix_web_state_probe() {
     echo "placeholder"
     return 0
   fi
-  if printf '%s' "$admin_body" | grep -Eq 'name="USER_LOGIN"|AUTH_FORM|login-popup-title|Пожалуйста, авторизуйтесь|Авторизация -'; then
+  if grep -Eq 'name="USER_LOGIN"|AUTH_FORM|login-popup-title|Пожалуйста, авторизуйтесь|Авторизация -' <<<"$admin_body"; then
     echo "installed"
     return 0
   fi
-  if printf '%s' "$root_body" | grep -Eq '__wizard_form|wizard-next-button|installer_style\.css|Установка .*1С-Битрикс|Регистрация продукта|Установка продукта'; then
+  if grep -Eq '__wizard_form|wizard-next-button|installer_style\.css|Установка .*1С-Битрикс|Регистрация продукта|Установка продукта' <<<"$root_body"; then
     echo "installer"
     return 0
   fi

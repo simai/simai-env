@@ -5,7 +5,7 @@
 # removed with the site; the same through the panel gateway (admin only).
 set -uo pipefail
 export DEBIAN_FRONTEND=noninteractive
-rm -rf /root/simai-env && cp -r /src /root/simai-env && chmod +x /root/simai-env/*.sh
+rm -rf /root/simai-env && cp -R /src /root/simai-env && chmod +x /root/simai-env/*.sh
 cd /root/simai-env
 id simai >/dev/null 2>&1 || useradd -m simai
 fails=0; ok() { echo "PASS $*"; }; bad() { echo "FAIL $*"; fails=$((fails+1)); }
@@ -22,6 +22,11 @@ cli site add --domain custom.test --profile generic --php "$native" --create-db 
 project=$(sed -n 's/^# simai-project: *//p' "$conf" | head -1)
 file="/etc/nginx/simai-custom/${project}.conf"
 [[ "$(show '["present"]')" == False && "$(show '["included"]')" == True ]] && ok "a new site includes its own directives file, empty" || bad "show new"
+docroot=$(sed -n 's/^[[:space:]]*root \(.*\);/\1/p' "$conf" | head -1)
+printf 'export const ok = 1;\n' >"${docroot}/m.mjs"
+ctype=$(curl -s -o /dev/null -w '%{content_type}' -H 'Host: custom.test' http://127.0.0.1/m.mjs)
+[[ "$ctype" == text/javascript* ]] && ok "an ES module (.mjs) is served as JavaScript" || bad "mjs type: $ctype"
+rm -f "${docroot}/m.mjs"
 
 printf 'location = /custom-check {\n    return 200 "custom-ok";\n}\n' >/tmp/d1
 cli site nginx-custom --domain custom.test --content-file /tmp/d1 >/tmp/o 2>&1; [[ ! -e "$file" ]] && ok "without confirm only a plan" || bad "plan wrote"
