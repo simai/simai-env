@@ -27,6 +27,10 @@ printf 'export const ok = 1;\n' >"${docroot}/m.mjs"
 ctype=$(curl -s -o /dev/null -w '%{content_type}' -H 'Host: custom.test' http://127.0.0.1/m.mjs)
 [[ "$ctype" == text/javascript* ]] && ok "an ES module (.mjs) is served as JavaScript" || bad "mjs type: $ctype"
 rm -f "${docroot}/m.mjs"
+for _ in {1..80}; do printf '.rule-%s { color: #123456; margin: 0 auto; }\n' "$RANDOM"; done >"${docroot}/s.css"
+enc=$(curl -s -o /dev/null -D - -H 'Host: custom.test' -H 'Accept-Encoding: gzip' http://127.0.0.1/s.css | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ee]ncoding: //p')
+[[ "$enc" == gzip ]] && ok "stylesheets are compressed" || bad "css encoding: ${enc:-none}"
+rm -f "${docroot}/s.css"
 
 printf 'location = /custom-check {\n    return 200 "custom-ok";\n}\n' >/tmp/d1
 cli site nginx-custom --domain custom.test --content-file /tmp/d1 >/tmp/o 2>&1; [[ ! -e "$file" ]] && ok "without confirm only a plan" || bad "plan wrote"

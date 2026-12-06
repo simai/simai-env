@@ -230,6 +230,8 @@ perf_apply_nginx_baseline() {
   file=$(perf_nginx_conf_path)
   [[ -f "$file" ]] && backup="${file}.bak.$(date +%Y%m%d%H%M%S)" && cp -p "$file" "$backup"
   perf_nginx_render >"$file"
+  # The baseline carries its own gzip set; the default file would duplicate it.
+  rm -f /etc/nginx/conf.d/simai-gzip.conf
   if ! nginx -t >>"${LOG_FILE:-/var/log/simai-admin.log}" 2>&1; then
     if [[ -n "$backup" && -f "$backup" ]]; then
       cp -p "$backup" "$file"

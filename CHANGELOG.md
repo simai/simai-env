@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.70.6 - 2026-12-06
+
+- Changed: nginx compresses stylesheets, scripts, JSON and SVG. Stock
+  `nginx.conf` on Ubuntu turns gzip on but compresses only `text/html`.
+  `/etc/nginx/conf.d/simai-gzip.conf` adds the types (level 5, from 1 KB,
+  `Vary: Accept-Encoding`) and writes only the directives `nginx.conf`
+  does not set itself. New sites add it, `self update` adds it on existing
+  hosts; `self perf-apply` keeps its own gzip set and removes this file.
+
 ## 1.70.5 - 2026-12-06
 
 - Fixed: nginx serves ES modules (`.mjs`) as `text/javascript`. The stock

@@ -1591,6 +1591,7 @@ create_nginx_site() {
   ensure_nginx_catchall
   ensure_nginx_static_maps
   ensure_nginx_mime_types
+  ensure_nginx_gzip
   if [[ "$web_backend" == apache ]]; then
     if ! apache_site_render "$domain" "$project" "$doc_root" "$php_version" "$php_socket_project" "$host_mode" "$wildcard_domain" || ! apache_reload; then
       restore_nginx_backup "$site_available" "$site_enabled" "$backup"
@@ -2028,6 +2029,30 @@ types {
     text/javascript mjs;
 }
 EOF
+  chmod 0644 "$conf"
+}
+
+# Stock nginx.conf on Ubuntu has `gzip on` but compresses only text/html.
+# Add the text asset types at http level, writing only directives nginx.conf
+# does not set itself (a duplicate fails nginx -t). The performance baseline
+# (self perf-apply) carries its own gzip set and replaces this file.
+ensure_nginx_gzip() {
+  local conf=/etc/nginx/conf.d/simai-gzip.conf main=/etc/nginx/nginx.conf
+  [[ -d /etc/nginx/conf.d ]] || return 0
+  if [[ -f "$(perf_nginx_conf_path 2>/dev/null || echo /etc/nginx/conf.d/99-simai-performance.conf)" ]]; then
+    rm -f "$conf"
+    return 0
+  fi
+  grep -qs 'simai-gzip-v1' "$conf" && return 0
+  local d line body=""
+  for line in "gzip_vary on;" "gzip_proxied any;" "gzip_comp_level 5;" "gzip_min_length 1024;" \
+    "gzip_types text/css application/javascript text/javascript application/json image/svg+xml;"; do
+    d=${line%% *}
+    grep -Eqs "^[[:space:]]*${d}[[:space:]]" "$main" && continue
+    body+="${line}"$'\n'
+  done
+  [[ -n "$body" ]] || { rm -f "$conf"; return 0; }
+  printf '# simai-gzip-v1 (managed by simai-env)\n%s' "$body" >"$conf"
   chmod 0644 "$conf"
 }
 
