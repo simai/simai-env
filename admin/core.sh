@@ -639,9 +639,9 @@ ensure_audit_log() {
 ensure_simai_logrotate() {
   local conf="/etc/logrotate.d/simai-env"
   [[ -d /etc/logrotate.d ]] || return 0
-  grep -qs 'simai-logrotate-v2' "$conf" && return 0
+  grep -qs 'simai-logrotate-v3' "$conf" && return 0
   cat >"$conf" <<'EOF' || return 0
-# simai-logrotate-v2 (managed by simai-env)
+# simai-logrotate-v3 (managed by simai-env)
 /var/log/simai-admin.log /var/log/simai-audit.log /var/log/simai-env.log /var/log/simai-scheduler.log /var/log/simai-backup.log {
     weekly
     rotate 12
@@ -650,6 +650,16 @@ ensure_simai_logrotate() {
     missingok
     notifempty
     create 0640 root root
+}
+# Per-site PHP-FPM error and slow-request logs; the master keeps them open.
+/var/log/php*-fpm-*.log {
+    weekly
+    rotate 8
+    compress
+    delaycompress
+    missingok
+    notifempty
+    copytruncate
 }
 EOF
   chmod 0644 "$conf"

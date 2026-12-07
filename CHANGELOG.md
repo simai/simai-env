@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.70.7 - 2026-12-07
+
+- Added: every site's PHP-FPM pool logs requests slower than 5 s with a
+  stack trace to `/var/log/php<ver>-fpm-<project>.slow.log`. Existing hosts
+  get it on `self update` for pools that set no slow-request timeout of
+  their own; a pool that already has one keeps it.
+- Fixed: per-site PHP-FPM logs (`/var/log/php*-fpm-*.log`, errors and slow
+  requests) are rotated weekly, eight weeks kept; they grew without limit.
+
 ## 1.70.6 - 2026-12-06
 
 - Changed: nginx compresses stylesheets, scripts, JSON and SVG. Stock

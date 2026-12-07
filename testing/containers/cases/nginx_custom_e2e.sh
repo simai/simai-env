@@ -31,6 +31,10 @@ for _ in {1..80}; do printf '.rule-%s { color: #123456; margin: 0 auto; }\n' "$R
 enc=$(curl -s -o /dev/null -D - -H 'Host: custom.test' -H 'Accept-Encoding: gzip' http://127.0.0.1/s.css | tr -d '\r' | sed -n 's/^[Cc]ontent-[Ee]ncoding: //p')
 [[ "$enc" == gzip ]] && ok "stylesheets are compressed" || bad "css encoding: ${enc:-none}"
 rm -f "${docroot}/s.css"
+pool=$(ls /etc/php/*/fpm/pool.d/"${project}".conf 2>/dev/null | head -1)
+grep -q '^request_slowlog_timeout = 5s' "$pool" && grep -q "^slowlog = /var/log/php.*-fpm-${project}.slow.log" "$pool" \
+  && ok "a new site logs PHP requests slower than 5 s" || bad "slowlog in pool"
+grep -qF '/var/log/php*-fpm-*.log {' /etc/logrotate.d/simai-env && ok "per-site PHP logs are rotated" || bad "logrotate php logs"
 
 printf 'location = /custom-check {\n    return 200 "custom-ok";\n}\n' >/tmp/d1
 cli site nginx-custom --domain custom.test --content-file /tmp/d1 >/tmp/o 2>&1; [[ ! -e "$file" ]] && ok "without confirm only a plan" || bad "plan wrote"

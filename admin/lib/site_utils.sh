@@ -1333,6 +1333,8 @@ clear_env = yes
 security.limit_extensions = .php
 php_admin_value[error_log] = /var/log/php${php_version}-fpm-${project}.log
 php_admin_flag[log_errors] = on
+request_slowlog_timeout = ${SIMAI_FPM_SLOWLOG_TIMEOUT:-5s}
+slowlog = /var/log/php${php_version}-fpm-${project}.slow.log
 EOF
   if [[ "$profile_id" == "bitrix" ]]; then
     # Profile baseline lives in its own block: `site php-ini set` rewrites only

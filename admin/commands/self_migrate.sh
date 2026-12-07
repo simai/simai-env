@@ -375,6 +375,30 @@ self_migrate_gzip() {
   return 0
 }
 
+# Pools rendered before 1.70.7 log no slow requests. Add the default to pools
+# simai-env rendered (socket php<ver>-fpm-<project>.sock) that set none.
+self_migrate_fpm_slowlog() {
+  local pool ver project changed="" v
+  for pool in /etc/php/*/fpm/pool.d/*.conf; do
+    [[ -f "$pool" ]] || continue
+    ver=$(cut -d/ -f4 <<<"$pool"); project=$(basename "$pool" .conf)
+    grep -qF "listen = /run/php/php${ver}-fpm-${project}.sock" "$pool" || continue
+    grep -q '^request_slowlog_timeout' "$pool" && continue
+    [[ -z "$(tail -c1 "$pool")" ]] || printf '\n' >>"$pool"
+    printf 'request_slowlog_timeout = 5s\nslowlog = /var/log/php%s-fpm-%s.slow.log\n' "$ver" "$project" >>"$pool"
+    [[ " $changed " == *" $ver "* ]] || changed+=" $ver"
+  done
+  for v in $changed; do
+    if "php-fpm${v}" -t >>"$LOG_FILE" 2>&1; then
+      os_svc_reload_or_restart "php${v}-fpm" >/dev/null 2>&1 || warn "php${v}-fpm reload failed after adding slow-request logs"
+      SELF_MIGRATE_CHANGES+=("PHP ${v} sites log requests slower than 5 s")
+    else
+      warn "php-fpm${v} -t failed after adding slow-request logs"
+    fi
+  done
+  return 0
+}
+
 self_migrate_handler() {
   parse_kv_args "$@"
   declare -ga SELF_MIGRATE_CHANGES=()
@@ -399,6 +423,7 @@ self_migrate_handler() {
   self_migrate_preview_log
   self_migrate_mime_types
   self_migrate_gzip
+  self_migrate_fpm_slowlog
   if [[ "$SELF_MIGRATE_RELOAD_NGINX" == 1 ]]; then
     os_svc_reload nginx >/dev/null 2>&1 || warn "nginx reload failed after the static site migrations"
   fi
