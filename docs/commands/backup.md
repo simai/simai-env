@@ -45,6 +45,12 @@ Options:
 - `--dest` (default `/var/backups/simai`, never inside the web root)
 - `--keep` 1–365 (default 7)
 - `--db yes|no`, `--files yes|no`
+- `--exclude a/b,c/d` leaves paths inside the site directory out of the
+  files archive: large data that can be fetched or built again (downloaded
+  bundles, caches of another system). `backup data-schedule --exclude ...`
+  stores it in the schedule; a manual backup without `--exclude` leaves out
+  the same paths, `--exclude none` archives everything. What is left out is
+  not restored by `backup data-restore`.
 - `--offsite user@host:/path` copies the domain directory with rsync over SSH
   (key-based, host key must already be in `/root/.ssh/known_hosts`). The
   default can be set as `SIMAI_BACKUP_OFFSITE` in `/etc/simai-env.conf`.

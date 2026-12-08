@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# shellcheck disable=SC2164  # container test script: loose quoting/cd checks are fine here
+# shellcheck disable=SC2164,SC2337  # container test script: loose quoting/cd checks are fine here; grep -q reads small finished outputs
 # End-to-end test of backup data/verify/schedule/restore through the real CLI.
 set -uo pipefail
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq >/dev/null
 apt-get install -y -qq mysql-server age rsync nginx-core python3 >/dev/null 2>&1
 service mysql start >/dev/null 2>&1 || { echo "mysql did not start"; exit 1; }
-cp -r /src /root/simai-env; cd /root/simai-env
+cp -R /src /root/simai-env; cd /root/simai-env
 id simai >/dev/null 2>&1 || useradd -m simai
 fails=0
 ok() { echo "PASS $*"; }
@@ -108,6 +108,19 @@ cli backup data-schedule --domain $D --time 02:05 --keep 3 >/dev/null 2>&1
 c=/etc/cron.d/simai-backup-shop-example-com
 grep -q '^5 2 \* \* \* root .*backup data --domain shop.example.com --keep 3' "$c" && ok "cron scheduled 02:05" || { bad "cron line"; cat "$c"; }
 cli backup data-schedule --domain $D --time 25:00 >/dev/null 2>&1 && bad "accepted 25:00" || ok "refuses invalid time"
+# --exclude: a large re-creatable directory stays out of the files archive,
+# for the scheduled backup and for a manual one that names no --exclude.
+root=$(dirname "$(readlink -f "/home/simai/www/$D/public" 2>/dev/null || echo "/home/simai/www/$D/public")")
+mkdir -p "$root/storage/app/bundles" && echo big >"$root/storage/app/bundles/a.bin" && echo keep >"$root/storage/app/keep.txt"
+cli backup data-schedule --domain $D --exclude '../etc' >/dev/null 2>&1 && bad "accepted --exclude ../etc" || ok "refuses an --exclude outside the site"
+cli backup data-schedule --domain $D --time 02:05 --keep 3 --exclude storage/app/bundles >/dev/null 2>&1
+grep -q -- '--exclude storage/app/bundles --confirm yes' "$c" && ok "cron carries --exclude" || { bad "cron exclude"; cat "$c"; }
+cli backup data --domain $D --db no >/tmp/bx 2>&1 || bad "backup with scheduled exclude: $(tail -3 /tmp/bx)"
+last=$(ls -1d /var/backups/simai/$D/2* | tail -1)
+listing=$(tar -tzf "$last/files.tar.gz")
+grep -q 'storage/app/keep.txt' <<<"$listing" && ! grep -q 'storage/app/bundles' <<<"$listing" && ok "excluded directory is not archived, the rest is" || bad "archive: $(grep storage/app <<<"$listing" | head -5)"
+cli backup data --domain $D --db no --exclude none >/tmp/bx 2>&1; last=$(ls -1d /var/backups/simai/$D/2* | tail -1)
+tar -tzf "$last/files.tar.gz" | grep -q 'storage/app/bundles/a.bin' && ok "--exclude none archives everything" || bad "exclude none"
 cli backup data-schedule --domain $D --enabled no >/dev/null 2>&1; [[ ! -e "$c" ]] && ok "schedule disabled" || bad "cron left"
 
 echo "failures=${fails}"

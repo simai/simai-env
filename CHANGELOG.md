@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.70.8 - 2026-12-08
+
+- Added: `backup data --exclude a/b,c/d` and `backup data-schedule
+  --exclude ...` leave large re-creatable directories of a site out of the
+  nightly files archive. A site that stores downloaded bundles under
+  `storage/` filled a 38 GB disk with seven nightly copies; the schedule now
+  can name what to skip, and a manual backup follows the schedule.
+
 ## 1.70.7 - 2026-12-07
 
 - Added: every site's PHP-FPM pool logs requests slower than 5 s with a

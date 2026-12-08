@@ -198,6 +198,13 @@ backup_data_dests() {
   return 0
 }
 
+backup_data_schedule_exclude() {
+  local cron
+  cron="/etc/cron.d/simai-backup-$(project_slug_from_domain "$1")"
+  [[ -f "$cron" ]] && grep -v '^#' "$cron" | grep -o -- '--exclude [A-Za-z0-9._/,-]*' | head -n1 | cut -d' ' -f2
+  return 0
+}
+
 backup_data_schedule_keep() {
   local cron
   cron="/etc/cron.d/simai-backup-$(project_slug_from_domain "$1")"
@@ -226,6 +233,23 @@ backup_data_resolve() {
 
 # The result of every backup of an existing site is kept for the server watch
 # (lib/server_watch.py: backup_failed).
+# --exclude: comma-separated paths under the site directory left out of
+# files.tar.gz (large data that can be fetched or built again). Prints them
+# as tar patterns, one per line.
+backup_data_exclude_patterns() {
+  local raw="$1" item
+  local -a items=()
+  IFS=',' read -r -a items <<<"$raw"
+  for item in "${items[@]}"; do
+    item="${item#./}"; item="${item%/}"
+    if [[ ! "$item" =~ ^[A-Za-z0-9._][A-Za-z0-9._/-]*$ || "$item" == *..* ]]; then
+      error "--exclude takes paths inside the site directory, comma-separated (letters, digits, . _ - /)"
+      return 1
+    fi
+    printf './%s\n' "$item"
+  done
+}
+
 backup_data_handler() {
   local rc=0 domain
   backup_data_run "$@" || rc=$?
@@ -256,6 +280,13 @@ backup_data_run() {
   # Without --keep a manual backup keeps as many as the site's schedule does.
   [[ -n "$keep" ]] || keep=$(backup_data_schedule_keep "$domain")
   keep="${keep:-7}"
+  # Without --exclude a manual backup leaves out what the schedule does.
+  local exclude="${PARSED_ARGS[exclude]:-}" exclude_patterns=""
+  [[ -n "$exclude" ]] || exclude=$(backup_data_schedule_exclude "$domain")
+  if [[ -n "$exclude" && "$exclude" != none ]]; then
+    exclude_patterns=$(backup_data_exclude_patterns "$exclude") || return 1
+    local BACKUP_DATA_EXTRA_EXCLUDES="${BACKUP_DATA_EXTRA_EXCLUDES:+${BACKUP_DATA_EXTRA_EXCLUDES}$'\n'}${exclude_patterns}"
+  fi
   backup_data_validate_keep "$keep" || return 1
   backup_data_validate_dest "$dest" || return 1
   backup_data_validate_offsite "$offsite" || return 1
@@ -549,6 +580,7 @@ backup_data_schedule_handler() {
   parse_kv_args "$@"
   local domain="${PARSED_ARGS[domain]:-}" enabled="${PARSED_ARGS[enabled]:-yes}"
   local at="${PARSED_ARGS[time]:-03:30}" keep="${PARSED_ARGS[keep]:-7}" verify="${PARSED_ARGS[verify]:-no}"
+  local exclude="${PARSED_ARGS[exclude]:-}" exclude_arg=""
   local dest="${PARSED_ARGS[dest]:-$BACKUP_DATA_DEFAULT_DEST}"
   require_args "domain" || return 1
   validate_domain "$domain" "allow" || return 1
@@ -563,6 +595,10 @@ backup_data_schedule_handler() {
   fi
   backup_data_validate_keep "$keep" || return 1
   backup_data_validate_dest "$dest" || return 1
+  if [[ -n "$exclude" ]]; then
+    backup_data_exclude_patterns "$exclude" >/dev/null || return 1
+    printf -v exclude_arg ' --exclude %q' "$exclude"
+  fi
   if [[ ! "$at" =~ ^([01][0-9]|2[0-3]):([0-5][0-9])$ ]]; then
     error "--time must be HH:MM"
     return 1
@@ -574,10 +610,10 @@ backup_data_schedule_handler() {
     "${SIMAI_ENV_ROOT}/simai-admin.sh" "$domain" "$BACKUP_DATA_LOG"
   {
     printf '# simai-managed backup domain=%s\n' "$domain"
-    printf '%s %s * * * root %q backup data --domain %q --keep %q --dest %q --confirm yes >>%s 2>&1%s\n' \
-      "${mm:-0}" "${hh:-0}" "${SIMAI_ENV_ROOT}/simai-admin.sh" "$domain" "$keep" "$dest" "$BACKUP_DATA_LOG" "$check"
+    printf '%s %s * * * root %q backup data --domain %q --keep %q --dest %q%s --confirm yes >>%s 2>&1%s\n' \
+      "${mm:-0}" "${hh:-0}" "${SIMAI_ENV_ROOT}/simai-admin.sh" "$domain" "$keep" "$dest" "$exclude_arg" "$BACKUP_DATA_LOG" "$check"
   } >"${cron}.tmp" && chmod 0644 "${cron}.tmp" && mv -f "${cron}.tmp" "$cron" || return 1
-  ui_result_table "Domain|${domain}" "Schedule|daily at ${at}" "Keep|${keep}" "Check after backup|${verify,,}" \
+  ui_result_table "Domain|${domain}" "Schedule|daily at ${at}" "Keep|${keep}" "Check after backup|${verify,,}" "Left out|${exclude:-nothing extra}" \
     "Destination|${dest}" "Log|${BACKUP_DATA_LOG}"
   ui_next_steps
   ui_kv "Off-site copy" "set SIMAI_BACKUP_OFFSITE=user@host:/path in /etc/simai-env.conf"
@@ -788,8 +824,8 @@ backup_data_restore_handler() {
   fi
 }
 
-register_cmd "backup" "data" "Back up site database and files (with retention)" "backup_data_handler" "domain" "dest= keep= db= files= offsite= encrypt-to= storage=" "tier:advanced"
+register_cmd "backup" "data" "Back up site database and files (with retention)" "backup_data_handler" "domain" "dest= keep= db= files= exclude= offsite= encrypt-to= storage=" "tier:advanced"
 register_cmd "backup" "data-list" "List data backups, also of removed sites (with their hold)" "backup_data_list_handler" "" "domain=" "tier:advanced effects:read"
 register_cmd "backup" "data-verify" "Verify a data backup (checksums, archives, optional restore test)" "backup_data_verify_handler" "" "path= domain= backup= restore-test=" "tier:advanced effects:read"
-register_cmd "backup" "data-schedule" "Enable or disable the daily data backup for a site" "backup_data_schedule_handler" "domain" "enabled= time= keep= dest= verify=" "tier:advanced"
+register_cmd "backup" "data-schedule" "Enable or disable the daily data backup for a site" "backup_data_schedule_handler" "domain" "enabled= time= keep= dest= verify= exclude=" "tier:advanced"
 register_cmd "backup" "data-restore" "Restore a site database and stage its files from a data backup" "backup_data_restore_handler" "domain" "path= backup= db= files= files-live= confirm=" "tier:advanced"
