@@ -1175,7 +1175,7 @@ self_perf_status_handler() {
   local mem_available
   mem_available=$(perf_memory_available_summary)
 
-  local fpm_defaults="pm=${SIMAI_PERF_FPM_PM:-ondemand}, children=${SIMAI_PERF_FPM_MAX_CHILDREN:-10}, idle=${SIMAI_PERF_FPM_IDLE_TIMEOUT:-10s}, max_requests=${SIMAI_PERF_FPM_MAX_REQUESTS:-500}"
+  local fpm_defaults="pm=${SIMAI_PERF_FPM_PM:-dynamic}, children=${SIMAI_PERF_FPM_MAX_CHILDREN:-10}, idle=${SIMAI_PERF_FPM_IDLE_TIMEOUT:-10s}, max_requests=${SIMAI_PERF_FPM_MAX_REQUESTS:-500}"
   local opcache_defaults="memory=${SIMAI_PERF_OPCACHE_MEMORY:-n/a}, strings=${SIMAI_PERF_OPCACHE_STRINGS:-n/a}, files=${SIMAI_PERF_OPCACHE_MAX_FILES:-n/a}, validate=${SIMAI_PERF_OPCACHE_VALIDATE:-n/a}, revalidate=${SIMAI_PERF_OPCACHE_REVALIDATE:-n/a}"
 
   local nginx_conf

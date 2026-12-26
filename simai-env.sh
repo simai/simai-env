@@ -879,8 +879,12 @@ configure_php_pool() {
   local pool_dir="/etc/php/${PHP_VERSION}/fpm/pool.d"
   mkdir -p "$pool_dir"
   local pool_file="${pool_dir}/${PROJECT_NAME}.conf"
-  local fpm_pm="${SIMAI_PERF_FPM_PM:-ondemand}"
+  # ondemand stops the only idle worker after the idle timeout; a request that
+  # arrives at that moment waits until nginx gives up (504). dynamic keeps one.
+  local fpm_pm="${SIMAI_PERF_FPM_PM:-dynamic}"
   local fpm_max_children="${SIMAI_PERF_FPM_MAX_CHILDREN:-10}"
+  local fpm_max_spare=2
+  [[ "$fpm_max_children" == 1 ]] && fpm_max_spare=1
   local fpm_idle_timeout="${SIMAI_PERF_FPM_IDLE_TIMEOUT:-10s}"
   local fpm_max_requests="${SIMAI_PERF_FPM_MAX_REQUESTS:-500}"
   cat >"$pool_file" <<EOF
@@ -893,6 +897,9 @@ listen.group = www-data
 listen.mode = 0660
 pm = ${fpm_pm}
 pm.max_children = ${fpm_max_children}
+pm.start_servers = 1
+pm.min_spare_servers = 1
+pm.max_spare_servers = ${fpm_max_spare}
 pm.process_idle_timeout = ${fpm_idle_timeout}
 pm.max_requests = ${fpm_max_requests}
 request_terminate_timeout = 120s

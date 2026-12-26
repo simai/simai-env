@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 rm -rf /root/simai-env-config
-cp -r /src /root/simai-env-config
+cp -R /src /root/simai-env-config
 cd /root/simai-env-config || exit 1
 fails=0; ok() { echo "PASS $*"; }; bad() { echo "FAIL $*"; fails=$((fails + 1)); }
 cli() { bash ./simai-admin.sh "$@"; }
@@ -9,8 +9,17 @@ D=budget.test
 cli profile init --mode all --confirm yes >/tmp/profile.out 2>&1 || bad 'enable profiles'
 cli site add --domain "$D" --profile bitrix --php 8.3 --create-db yes --confirm yes >/tmp/budget-add.out 2>&1 || { bad 'add Bitrix site'; tail -15 /tmp/budget-add.out; }
 pool=/etc/php/8.3/fpm/pool.d/budget-test.conf
+# A new site keeps one PHP worker alive: ondemand can hang a request that
+# arrives while the only idle worker is being stopped (504 after 60 s).
+grep -qx 'pm = dynamic' "$pool" && grep -qx 'pm.min_spare_servers = 1' "$pool" && ok 'a new site keeps a PHP worker' || bad "new pool: $(grep '^pm' "$pool" | tr '\n' ' ')"
+sleep 14; pgrep -f 'php-fpm: pool budget-test' >/dev/null && ok 'the worker outlives the idle timeout' || bad 'no worker after the idle timeout'
+# A pool written by an earlier release: no spare limits, pm = ondemand.
+sed -i -e '/^pm\.start_servers/d;/^pm\.min_spare/d;/^pm\.max_spare/d;s/^pm = .*/pm = ondemand/' "$pool"
+cli self migrate --confirm yes >/tmp/migrate.out 2>&1; grep -qx 'pm = ondemand' "$pool" && ok 'self migrate leaves the pool of an existing site alone' || bad 'self migrate changed pm'
 for mode in safe balanced aggressive parked; do
   cli site perf-tune --domain "$D" --mode "$mode" --confirm yes >/tmp/budget-perf.out 2>&1 || { bad "tune $mode"; tail /tmp/budget-perf.out; }
+  want=dynamic; [[ "$mode" == parked ]] && want=ondemand
+  [[ "$(grep '^pm = ' "$pool")" == "pm = $want" ]] && php-fpm8.3 -t >/dev/null 2>&1 && ok "$mode runs pm = $want" || bad "$mode: $(grep '^pm' "$pool" | tr '\n' ' ')"
   [[ $(grep -c '^request_terminate_timeout =' "$pool") == 1 ]] && grep -q '^request_terminate_timeout = 300s' "$pool" && ok "Bitrix $mode has one 300s timeout" || bad "timeout $mode"
 done
 cli site php-ini-set --domain "$D" --name memory_limit --value 256M --apply yes --confirm yes >/tmp/budget-ini.out 2>&1 || bad 'set override'

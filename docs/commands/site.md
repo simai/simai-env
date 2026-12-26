@@ -445,6 +445,11 @@ Behavior:
 - Applies a managed `simai-site-perf-*` block to the current PHP-FPM pool.
 - Keeps existing `site php-ini` and profile-managed INI blocks intact.
 - Validates php-fpm config before reload and restores the previous pool on failure.
+- `safe`, `balanced` and `aggressive` keep one PHP worker running
+  (`pm = dynamic`, about 30 MB per site), unless `/etc/simai-env.conf` sets
+  `SIMAI_PERF_FPM_PM`. `parked` stops all workers when idle
+  (`pm = ondemand`) to save memory; a request that arrives while the last
+  worker is being stopped can then hang until nginx answers 504.
 
 ## usage-status
 Show the simple user-facing activity class for a site.

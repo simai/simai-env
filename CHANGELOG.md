@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.70.9 - 2026-12-26
+
+- Fixed: a request to a quiet site could hang until nginx answered 504. With
+  `pm = ondemand` PHP-FPM stops the last idle worker after 10 s; a request
+  arriving at that moment stayed in the queue with no worker to take it
+  (29 of 6026 requests in a test that aims at that moment, none with
+  `dynamic`). New sites now use `pm = dynamic` with one worker always
+  running, about 30 MB per site. Pools of existing sites do not change on
+  update: `site perf-tune --domain D --mode balanced --confirm yes` switches
+  one. A host whose `/etc/simai-env.conf` sets `SIMAI_PERF_FPM_PM=ondemand`
+  (written by an earlier `self perf-apply`) keeps it until `self perf-apply`
+  is run again. Mode `parked` (rarely used sites) stays on `ondemand`.
+
 ## 1.70.8 - 2026-12-08
 
 - Added: `backup data --exclude a/b,c/d` and `backup data-schedule

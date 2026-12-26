@@ -3,6 +3,7 @@
 
 Input is one managed FPM pool. Unknown comments and keys are preserved. Site
 overrides supersede profile defaults even when PHP-FPM uses the first key.
+A pool on pm = dynamic gets the spare-server limits it lacks.
 """
 import re
 import sys
@@ -31,8 +32,22 @@ def normalize(text):
         keys[i] = key
         if key not in chosen or (block, i) > chosen[key]:
             chosen[key] = (block, i)
-    return "\n".join(line for i, line in enumerate(lines)
-                     if i not in keys or chosen[keys[i]][1] == i) + "\n"
+    kept = [line for i, line in enumerate(lines)
+            if i not in keys or chosen[keys[i]][1] == i]
+    return "\n".join(spare_servers(kept)) + "\n"
+
+
+def spare_servers(lines):
+    """PHP-FPM refuses pm = dynamic without spare limits; older pools have none."""
+    values = dict(re.match(r"\s*(pm[a-z_.]*)\s*=\s*(\S+)", line).groups()
+                  for line in lines if re.match(r"\s*pm[a-z_.]*\s*=\s*\S", line))
+    if values.get("pm") != "dynamic":
+        return lines
+    limit = 1 if values.get("pm.max_children") == "1" else 2
+    wanted = [("pm.start_servers", 1), ("pm.min_spare_servers", 1), ("pm.max_spare_servers", limit)]
+    missing = [f"{key} = {value}" for key, value in wanted if key not in values]
+    at = next(i for i, line in enumerate(lines) if re.match(r"\s*pm\s*=", line)) + 1
+    return lines[:at] + missing + lines[at:]
 
 
 if __name__ == "__main__":

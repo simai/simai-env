@@ -43,7 +43,7 @@ perf_use_preset() {
   PERF_PRESET="$preset"
   case "$preset" in
     small)
-      PERF_FPM_PM="ondemand"
+      PERF_FPM_PM="dynamic"
       PERF_FPM_MAX_CHILDREN="8"
       PERF_FPM_IDLE_TIMEOUT="10s"
       PERF_FPM_MAX_REQUESTS="500"
@@ -65,7 +65,7 @@ perf_use_preset() {
       PERF_REDIS_POLICY="allkeys-lru"
       ;;
     medium)
-      PERF_FPM_PM="ondemand"
+      PERF_FPM_PM="dynamic"
       PERF_FPM_MAX_CHILDREN="16"
       PERF_FPM_IDLE_TIMEOUT="10s"
       PERF_FPM_MAX_REQUESTS="750"
@@ -87,7 +87,7 @@ perf_use_preset() {
       PERF_REDIS_POLICY="allkeys-lru"
       ;;
     large)
-      PERF_FPM_PM="ondemand"
+      PERF_FPM_PM="dynamic"
       PERF_FPM_MAX_CHILDREN="32"
       PERF_FPM_IDLE_TIMEOUT="10s"
       PERF_FPM_MAX_REQUESTS="1000"
@@ -921,7 +921,7 @@ site_perf_mode_defaults() {
   local profile="$1" mode="$2"
   local base_children="${SIMAI_PERF_FPM_MAX_CHILDREN:-10}"
   local base_requests="${SIMAI_PERF_FPM_MAX_REQUESTS:-500}"
-  local base_pm="${SIMAI_PERF_FPM_PM:-ondemand}"
+  local base_pm="${SIMAI_PERF_FPM_PM:-dynamic}"
   local safe_children=$(( base_children / 2 ))
   (( safe_children < 2 )) && safe_children=2
   local aggressive_children=$(( base_children + (base_children / 2) ))
